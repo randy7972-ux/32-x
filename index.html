@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>32-day countdown</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#000000">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="claude:search" content="A day-by-day countdown planner from 23 December 2026 to 23 January 2027. Tap a day to write its plan and mark it done. It looks like a calendar of 32 squares.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700&display=swap">
+<style>
+:root{box-sizing:border-box;color-scheme:dark;--mute:#a6a6a6;--line:#333;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:inherit}[hidden]{display:none!important}
+body{margin:0;background:#000;color:#fff;font:16px/1.4 "Bricolage Grotesque",system-ui,sans-serif}
+main,#dayview{max-width:480px;margin:auto;padding:14px 12px}
+h1{font-size:2.6rem;line-height:1;margin:0 0 4px}h2{font-size:1.15rem;margin:0;text-align:center;flex:1}
+p{color:var(--mute);margin:0 0 16px}
+.g{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.g span{text-align:center;color:var(--mute);font-size:.75rem}
+button,summary{font:inherit;color:#fff;background:#000;border:1px solid var(--line);border-radius:10px;cursor:pointer;min-height:44px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.d{height:48px;padding:0;font-weight:700}.d small{display:block;font-weight:400;font-size:.62rem;min-height:1em}
+.d.past:not(.done){opacity:.45}.d.done{background:#fff;color:#000}.d.test{border:2px dashed #fff}.d.now{border:3px solid #fff}
+.top{display:flex;align-items:center;gap:8px;margin-bottom:12px}.top button{width:44px;flex:none}
+.sub{border-bottom:1px solid var(--line);padding:12px 0}
+.sub label{display:flex;align-items:center;gap:10px;min-height:36px}
+input[type=checkbox]{width:26px;height:26px;margin:0;accent-color:#fff}
+input[data-k]{width:100%;margin-top:6px;height:48px;font:inherit;color:#fff;background:#000;border:1px solid var(--line);border-radius:10px;padding:0 12px}
+details{margin-top:16px}summary{list-style:none;text-align:center;padding:9px}
+details button{display:block;width:100%;margin-top:8px}
+button:disabled{opacity:.4}
+#box{position:fixed;inset:0;z-index:3;background:#000;padding:calc(20px + env(safe-area-inset-top,0px)) 16px 20px;display:flex;flex-direction:column;gap:8px}
+#box textarea{flex:1;font:inherit;color:#fff;background:#000;border:1px solid var(--line)}
+.d{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.d.sel{outline:2px solid #888;outline-offset:1px}
+#view{margin:14px 0 10px;border-top:1px solid var(--line);padding-top:10px}
+#view h3{margin:0 0 6px;font-size:1rem}#view div{display:flex;gap:10px;padding:3px 0;overflow-wrap:anywhere}#view b{flex:none;width:86px;font-weight:400;color:var(--mute)}#view span{min-width:0}
+#edit{width:100%}.hint{font-size:.8rem;text-align:center;margin:8px 0 0}
+</style>
+</head>
+<body>
+<main id="calview">
+<h1 id="left" role="button"></h1>
+<p id="sum"></p>
+<div class="g" id="grid"></div>
+<div id="view" aria-live="polite"></div>
+<button id="edit">Edit targets</button>
+<p class="hint">Tip: long press a date to edit it.</p>
+</main>
+<div id="dayview" hidden>
+<div class="top"><button id="back" aria-label="Back to calendar">←</button><h2 id="title"></h2><button id="prev" aria-label="Previous day">‹</button><button id="next" aria-label="Next day">›</button></div>
+<div class="sub"><label><input type="checkbox" data-t="m">Maths</label><input data-k="m" placeholder="Maths target" aria-label="Maths target"></div>
+<div class="sub"><label><input type="checkbox" data-t="p">Physics</label><input data-k="p" placeholder="Physics target" aria-label="Physics target"></div>
+<div class="sub"><label><input type="checkbox" data-t="c">Chemistry</label><input data-k="c" placeholder="Chemistry target" aria-label="Chemistry target"></div>
+<details id="more"><summary>More</summary>
+<button id="mark">Move unticked to next day</button><button id="copy">Copy to next day</button><button id="bk">Backup</button><button id="clear">Clear all</button>
+</details>
+</div>
+<div id="box" hidden>
+<p id="msg"></p><textarea id="txt" aria-label="Backup text"></textarea>
+<button id="res">Restore from this text</button><button id="shut">Close</button>
+</div>
+<script>
+const $=id=>document.getElementById(id),KEY="countdown32";
+let data={};try{data=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){}};
+const S=["m","p","c"],isDone=i=>{const x=data[i]||{},f=S.filter(k=>x[k]);return f.length?f.every(k=>x[k+"t"]):!!x.done};
+const isTest=i=>i===15||i===31;
+const days=Array.from({length:32},(_,i)=>new Date(2026,11,23+i));
+const n=new Date(),today=new Date(n.getFullYear(),n.getMonth(),n.getDate());
+let sel=Math.max(0,days.findIndex(d=>+d===+today));
+const fmt=(d,o)=>d.toLocaleDateString("en-GB",o);
+function draw(){
+const left=days.filter(d=>d>=today).length,done=days.filter((_,i)=>isDone(i)).length;
+$("left").textContent=left+(left===1?" day left":" days left");
+$("sum").textContent=`23 December 2026 to 23 January 2027. ${done} of 32 marked done.`;
+const g=$("grid");g.innerHTML=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(x=>`<span>${x}</span>`).join("")+"<i></i>".repeat((days[0].getDay()+6)%7);
+days.forEach((d,i)=>{const b=document.createElement("button"),x=data[i]||{};
+b.className="d"+(isDone(i)?" done":"")+(isTest(i)?" test":"")+(d<today?" past":"")+(+d===+today?" now":"");
+b.innerHTML=`${d.getDate()}<small>${isTest(i)?"Test":[x.m&&"M",x.p&&"P",x.c&&"C"].filter(Boolean).join("")||(i===0||d.getDate()===1?fmt(d,{month:"short"}):"")}</small>`;
+b.setAttribute("aria-label",fmt(d,{day:"numeric",month:"long"}));
+if(i===sel)b.classList.add("sel");
+let timer,held;const stop=()=>clearTimeout(timer),edit=()=>{stop();held=true;location.hash="day-"+(i+1)};
+b.onpointerdown=()=>{held=false;timer=setTimeout(edit,500)};
+b.onpointerup=b.onpointerleave=b.onpointercancel=stop;
+b.oncontextmenu=e=>{e.preventDefault();if(!held)edit()};
+b.onclick=()=>{if(!held){sel=i;draw()}};g.append(b)});
+preview();
+$("title").textContent=`${isTest(sel)?"Test, ":""}Day ${sel+1}, ${fmt(days[sel],{weekday:"long",day:"numeric",month:"long"})}`;
+inputs.forEach(f=>f.value=data[sel]?.[f.dataset.k]||"");
+ticks.forEach(t=>t.checked=!!data[sel]?.[t.dataset.t+"t"]);
+$("mark").disabled=$("copy").disabled=sel===31;
+}
+function preview(){const x=data[sel]||{},v=$("view");v.textContent="";
+const add=(tag,t,p=v)=>{const n=document.createElement(tag);n.textContent=t;p.append(n);return n};
+add("h3",(isTest(sel)?"Test, ":"")+fmt(days[sel],{weekday:"long",day:"numeric",month:"long"}));
+[["m","Maths"],["p","Physics"],["c","Chemistry"]].forEach(([k,n])=>{const r=add("div","");add("b",n,r);add("span",x[k]?x[k]+(x[k+"t"]?" ✓":""):"No target",r)})}
+$("edit").onclick=()=>{location.hash="day-"+(sel+1)};
+const inputs=document.querySelectorAll("input[data-k]");
+inputs.forEach(f=>f.oninput=()=>{(data[sel]??={})[f.dataset.k]=f.value;save()});
+const ticks=document.querySelectorAll("input[data-t]");
+ticks.forEach(t=>t.onchange=()=>{(data[sel]??={})[t.dataset.t+"t"]=t.checked;save();draw()});
+$("mark").onclick=()=>{const x=data[sel]||{},y=data[sel+1]??={};
+S.forEach(k=>{if(x[k]&&!x[k+"t"]){y[k]=y[k]?y[k]+", "+x[k]:x[k];y[k+"t"]=false;x[k]=""}});save();draw()};
+let armed;
+$("clear").onclick=()=>{const b=$("clear");clearTimeout(armed);
+if(b.textContent==="Clear all"){b.textContent="Tap again to erase all";armed=setTimeout(()=>b.textContent="Clear all",3000);return}
+data={};save();b.textContent="Clear all";draw()};
+$("copy").onclick=()=>{const x=data[sel]||{},y=data[sel+1]??={};
+S.forEach(k=>{if(x[k]){y[k]=y[k]?y[k]+", "+x[k]:x[k];y[k+"t"]=false}});save();draw()};
+const open=(msg,t,r)=>{$("msg").textContent=msg;$("txt").value=t;$("res").hidden=!r;$("box").hidden=false};
+$("bk").onclick=()=>open("Copy this text and keep it somewhere safe. To restore, paste a saved copy here.",JSON.stringify(data),true);
+$("left").tabIndex=0;$("left").title="Jump to today";
+$("left").onclick=$("left").onkeydown=e=>{if(e.key&&e.key!=="Enter")return;const t=days.findIndex(d=>+d===+today);if(t>=0)location.hash="day-"+(t+1)};
+$("shut").onclick=()=>$("box").hidden=true;
+$("res").onclick=()=>{try{const v=JSON.parse($("txt").value);if(!v||typeof v!=="object")throw 0;data=v;save();draw();$("box").hidden=true}catch(e){$("msg").textContent="That text is not a valid backup. Paste the whole copy and try again."}};
+const go=i=>{sel=Math.min(31,Math.max(0,i));history.replaceState(null,"","#day-"+(sel+1));draw()};
+const route=()=>{const m=location.hash.match(/^#day-(\d+)$/),o=m&&m[1]>=1&&m[1]<=32;if(o)sel=m[1]-1;$("calview").hidden=!!o;$("dayview").hidden=!o;$("more").open=false;draw();scrollTo(0,0)};
+addEventListener("hashchange",route);
+$("back").onclick=()=>{location.hash="calendar"};
+$("prev").onclick=()=>go(sel-1);$("next").onclick=()=>go(sel+1);
+let sx,sy;const dv=$("dayview");
+dv.addEventListener("touchstart",e=>{sx=e.target.matches("input")?null:e.touches[0].clientX;sy=e.touches[0].clientY},{passive:true});
+dv.addEventListener("touchend",e=>{if(sx==null)return;const x=e.changedTouches[0].clientX-sx,y=e.changedTouches[0].clientY-sy;if(Math.abs(x)>60&&Math.abs(x)>2*Math.abs(y))go(sel+(x<0?1:-1))},{passive:true});
+route();
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");
+</script>
+</body>
+</html>
